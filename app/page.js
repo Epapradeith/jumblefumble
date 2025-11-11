@@ -1,65 +1,179 @@
-import Image from "next/image";
+"use client";
+import React, { useEffect, useState } from "react";
+import socket from "@/utils/socketClient"; // use the singleton
+import GamePanel from "@/components/GamePanel";
+import ChatPanel from "@/components/ChatPanel";
+import { generateFunnyName, generateRoomName } from "../utils/names";
 
 export default function Home() {
+  const [connected, setConnected] = useState(false);
+  const [room, setRoom] = useState("");
+  const [joined, setJoined] = useState(false);
+  const [username, setUsername] = useState("");
+  const [typingUser, setTypingUser] = useState("");
+
+  useEffect(() => {
+    if (!socket) return;
+
+    socket.on("connect", () => setConnected(true));
+    socket.on("userTyping", (user) => {
+      setTypingUser(user);
+      setTimeout(() => setTypingUser(""), 2000);
+    });
+
+    return () => {
+      socket.off("connect");
+      socket.off("userTyping");
+    };
+  }, []);
+
+  const joinRoom = (providedRoom) => {
+    const finalRoom = providedRoom || room.trim() || generateRoomName();
+    const finalName = username.trim() || generateFunnyName();
+    setRoom(finalRoom);
+    setUsername(finalName);
+    setJoined(true);
+
+    // Tell server to join
+    socket.emit("joinRoom", { room: finalRoom, username: finalName });
+  };
+
+  const handleJoinViaLink = (link) => {
+    try {
+      const url = new URL(link);
+      const params = new URLSearchParams(url.search);
+      const roomFromLink = params.get("room");
+      if (roomFromLink) joinRoom(roomFromLink);
+      else alert("Invalid link (missing ?room=...)");
+    } catch {
+      alert("Invalid link");
+    }
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.js file.
+    <main className="min-h-screen p-6 bg-gradient-to-br from-gray-900 via-indigo-900 to-purple-900 text-white">
+      {!joined ? (
+        <div className="max-w-md mx-auto bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 p-8 rounded-2xl shadow-2xl border border-purple-500/30 backdrop-blur-sm">
+          <h1 className="text-3xl font-bold mb-6 bg-gradient-to-r from-pink-400 to-purple-400 bg-clip-text text-transparent text-center">
+            🎬 Join or Create Room
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-semibold text-purple-200 mb-2">Your Name</label>
+              <input
+                placeholder="Enter your name (optional)"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full p-3 rounded-xl bg-white/10 backdrop-blur-sm text-white placeholder-purple-300/60 outline-none border border-purple-500/30 focus:border-purple-400 focus:bg-white/15 transition-all"
+              />
+              <button 
+                onClick={() => setUsername(generateFunnyName())} 
+                className="mt-2 px-4 py-2 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-600 hover:to-amber-700 rounded-xl font-semibold shadow-lg transition-all transform hover:scale-105 active:scale-95 w-full"
+              >
+                ✨ Generate Random Name
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-purple-200 mb-2">Room Name</label>
+              <input
+                placeholder="Enter room name (optional)"
+                value={room}
+                onChange={(e) => setRoom(e.target.value)}
+                className="w-full p-3 rounded-xl bg-white/10 backdrop-blur-sm text-white placeholder-purple-300/60 outline-none border border-purple-500/30 focus:border-purple-400 focus:bg-white/15 transition-all"
+              />
+            </div>
+
+            <button 
+              onClick={() => joinRoom()} 
+              className="w-full px-6 py-3 bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 rounded-xl font-bold text-lg shadow-lg transition-all transform hover:scale-105 active:scale-95"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              🚀 Join Room
+            </button>
+          </div>
+
+          <div className="mt-6 pt-6 border-t border-purple-500/30">
+            <p className="text-sm font-semibold text-purple-200 mb-3">📎 Join via Invite Link</p>
+            <JoinViaLinkForm onJoin={handleJoinViaLink} />
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      ) : (
+        <div>
+          <div className="mb-6 p-5 bg-gradient-to-r from-indigo-900/80 via-purple-900/80 to-pink-900/80 backdrop-blur-md rounded-2xl border border-purple-500/30 shadow-xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-2xl font-bold">
+                  Room: <span className="bg-gradient-to-r from-pink-400 to-purple-400 bg-clip-text text-transparent">{room}</span>
+                </h2>
+                <p className="text-sm text-purple-200 mt-1">
+                  You are: <span className="font-semibold text-amber-300">{username}</span>
+                  {typingUser && <span className="ml-2 text-green-300 animate-pulse">• {typingUser} is typing...</span>}
+                </p>
+              </div>
+              <div>
+                <button 
+                  onClick={() => {
+                    navigator.clipboard.writeText(`${window.location.origin}?room=${room}`);
+                  }} 
+                  className="px-5 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 rounded-xl font-semibold shadow-lg transition-all transform hover:scale-105 active:scale-95"
+                >
+                  📋 Copy Invite Link
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-6">
+            <div className="flex-1">
+              <GamePanel socket={socket} username={username} room={room} />
+            </div>
+            <div className="w-96">
+              <ChatPanel socket={socket} username={username} room={room} />
+            </div>
+          </div>
         </div>
-      </main>
+      )}
+    </main>
+  );
+}
+
+function JoinViaLinkForm({ onJoin }) {
+  const [link, setLink] = useState("");
+  return (
+    <div className="space-y-3">
+      <input 
+        value={link} 
+        onChange={(e) => setLink(e.target.value)} 
+        placeholder="Paste invite link here..." 
+        className="w-full p-3 rounded-xl bg-white/10 backdrop-blur-sm text-white placeholder-purple-300/60 outline-none border border-purple-500/30 focus:border-purple-400 focus:bg-white/15 transition-all" 
+      />
+      <div className="flex gap-3">
+        <button 
+          onClick={() => onJoin(link)} 
+          className="flex-1 px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 rounded-xl font-semibold shadow-lg transition-all transform hover:scale-105 active:scale-95"
+        >
+          ✅ Join via Link
+        </button>
+        <button 
+          onClick={() => {
+            try {
+              const url = new URL(link);
+              const params = new URLSearchParams(url.search);
+              const r = params.get("room");
+              if (r) {
+                navigator.clipboard.writeText(`${window.location.origin}?room=${r}`);
+                alert("Room link copied to clipboard!");
+              }
+            } catch {
+              alert("Invalid link");
+            }
+          }} 
+          className="px-4 py-2 bg-gradient-to-r from-gray-600 to-gray-700 hover:from-gray-700 hover:to-gray-800 rounded-xl font-semibold shadow-lg transition-all transform hover:scale-105 active:scale-95"
+        >
+          📎 Copy
+        </button>
+      </div>
     </div>
   );
 }
